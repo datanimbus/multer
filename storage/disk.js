@@ -36,9 +36,25 @@ DiskStorage.prototype._handleFile = function _handleFile (req, file, cb) {
 
       var finalPath = path.join(destination, filename)
       var outStream = fs.createWriteStream(finalPath)
+      var hasLimitError = false
+
+      file.stream.on('limit', function () {
+        hasLimitError = true
+        outStream.destroy()
+        fs.unlink(finalPath, function () {
+          // Ignore unlink errors - file might not exist yet
+        })
+      })
 
       file.stream.pipe(outStream)
-      outStream.on('error', cb)
+      outStream.on('error', function (err) {
+        if (!hasLimitError) {
+          fs.unlink(finalPath, function () {
+            // Ignore unlink errors
+          })
+        }
+        cb(err)
+      })
       outStream.on('finish', function () {
         cb(null, {
           destination: destination,
